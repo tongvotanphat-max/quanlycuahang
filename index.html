@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quản Lý Mỳ Cay Việt-Hàn (Online)</title>
+    
+    <!-- React & Babel -->
+    <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Font Awesome -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    
+    <!-- Firebase SDK (Phiên bản Compat để chạy file đơn) -->
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+
+    <!-- Font chữ -->
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+    
+    <style>
+        body { font-family: 'Nunito', sans-serif; background-color: #FFF3E0; overflow-x: hidden; }
+        .custom-scrollbar::-webkit-scrollbar { width: 8px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #f1f1f1; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #FF9800; border-radius: 4px; }
+        .bill-paper { background: white; position: relative; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); }
+        .bill-paper::after { content: ""; position: absolute; bottom: -8px; left: 0; width: 100%; height: 8px; background: linear-gradient(45deg, transparent 33.333%, #ffffff 33.333%, #ffffff 66.667%, transparent 66.667%), linear-gradient(-45deg, transparent 33.333%, #ffffff 33.333%, #ffffff 66.667%, transparent 66.667%); background-size: 16px 16px; }
+        @keyframes popup { 0% { transform: scale(0.9); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+        .animate-popup { animation: popup 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+        @keyframes floatIcon { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-15px) rotate(5deg); } }
+        .floating-icon { animation: floatIcon 6s ease-in-out infinite; }
+        @media print {
+            body * { visibility: hidden; }
+            #printable-bill, #printable-bill * { visibility: visible; }
+            #printable-bill { position: fixed; left: 0; top: 0; width: 100%; height: auto; margin: 0; padding: 0; background: white; box-shadow: none; z-index: 9999; }
+            .no-print { display: none !important; }
+            * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        // --- CẤU HÌNH FIREBASE (MỚI) ---
+        const firebaseConfig = {
+            apiKey: "AIzaSyBlQDKw1sp3AGApHwktlgjmHHSgFiB9nPQ",
+            authDomain: "webtichdiem.firebaseapp.com",
+            databaseURL: "https://webtichdiem-default-rtdb.firebaseio.com",
+            projectId: "webtichdiem",
+            storageBucket: "webtichdiem.firebasestorage.app",
+            messagingSenderId: "1058141807277",
+            appId: "1:1058141807277:web:b4acbd794e5847366d5c24",
+            measurementId: "G-KQN9EGW0VB"
+        };
+
+        // Khởi tạo Firebase
+        if (!firebase.apps.length) {
+            firebase.initializeApp(firebaseConfig);
+        }
+        const db = firebase.firestore();
+        const auth = firebase.auth();
+
+        // --- DỮ LIỆU MENU ---
+        const MENU_DATA = [
+            { category: "Mỳ Cay (Cấp độ 0-7)", icon: "fa-fire", items: [
+                { id: 1, name: "Mỳ cay Hải sản tổng hợp", price: 55000, hasLevel: true },
+                { id: 2, name: "Mỳ cay Hải sản đặc biệt", price: 65000, hasLevel: true },
+                { id: 3, name: "Mỳ cay Bò Mỹ", price: 60000, hasLevel: true },
+                { id: 4, name: "Mỳ cay Bò + Hải sản", price: 65000, hasLevel: true },
+                { id: 5, name: "Mỳ cay Gà", price: 50000, hasLevel: true },
+                { id: 6, name: "Mỳ cay Xúc xích", price: 45000, hasLevel: true },
+                { id: 7, name: "Mỳ cay Kimchi Hải sản", price: 60000, hasLevel: true },
+                { id: 8, name: "Mỳ cay Chay", price: 45000, hasLevel: true },
+            ]},
+            { category: "Món Ăn Nhẹ", icon: "fa-drumstick-bite", items: [
+                { id: 9, name: "Khoai tây chiên", price: 30000 },
+                { id: 10, name: "Khoai tây lắc phô mai", price: 35000 },
+                { id: 11, name: "Xúc xích chiên", price: 30000 },
+                { id: 12, name: "Cá viên chiên", price: 30000 },
+                { id: 13, name: "Phô mai que", price: 35000 },
+                { id: 14, name: "Gà viên chiên", price: 35000 },
+            ]},
+            { category: "Món Phụ Kiểu Hàn", icon: "fa-utensils", items: [
+                { id: 15, name: "Mandu (Há cảo Hàn)", price: 40000 },
+                { id: 16, name: "Tokbokki truyền thống", price: 45000 },
+                { id: 17, name: "Tokbokki phô mai", price: 50000 },
+            ]},
+            { category: "Nước Uống", icon: "fa-glass-water", items: [
+                { id: 18, name: "Trà đào cam sả", price: 30000 },
+                { id: 19, name: "Trà tắc / Trà chanh", price: 25000 },
+                { id: 20, name: "Nước ngọt", price: 20000 },
+            ]},
+            { category: "Topping Thêm", icon: "fa-egg", items: [
+                { id: 21, name: "Trứng", price: 5000 },
+                { id: 22, name: "Phô mai", price: 10000 },
+                { id: 23, name: "Xúc xích thêm", price: 10000 },
+                { id: 24, name: "Hải sản thêm", price: 15000 },
+            ]}
+        ];
+
+        // --- TOAST ---
+        const Toast = ({ message, type, onClose }) => {
+            useEffect(() => { const t = setTimeout(onClose, 2500); return () => clearTimeout(t); }, []);
+            return (
+                <div className={`fixed top-4 right-4 z-[9999] flex items-center gap-3 px-6 py-4 rounded-lg shadow-xl text-white animate-popup ${type === 'success' ? 'bg-green-600' : 'bg-red-500'}`}>
+                    <i className={`fas ${type === 'success' ? 'fa-check-circle' : 'fa-exclamation-circle'} text-xl`}></i><span className="font-bold">{message}</span>
+                </div>
+            );
+        };
+
+        // --- APP CHÍNH ---
+        const App = () => {
+            const [user, setUser] = useState(null);
+            const [tables, setTables] = useState({}); 
+            const [history, setHistory] = useState([]);
+            const [loading, setLoading] = useState(true);
+            const [errorMsg, setErrorMsg] = useState(null);
+            
+            const [selectedTableId, setSelectedTableId] = useState(null);
+            const [pendingItem, setPendingItem] = useState(null);
+            const [showHistory, setShowHistory] = useState(false);
+            const [toasts, setToasts] = useState([]);
+
+            const APP_ID = "my_cay_viet_han_online"; // ID Collection trên Firestore
+
+            // 1. Đăng nhập ẩn danh
+            useEffect(() => {
+                const unsubscribe = auth.onAuthStateChanged((u) => {
+                    if (u) {
+                        setUser(u);
+                    } else {
+                        auth.signInAnonymously().catch((error) => {
+                            console.error("Login failed", error);
+                            setErrorMsg("Không thể đăng nhập vào hệ thống. Vui lòng kiểm tra mạng.");
+                            setLoading(false);
+                        });
+                    }
+                });
+                return () => unsubscribe();
+            }, []);
+
+            // 2. Đồng bộ Bàn
+            useEffect(() => {
+                if (!user) return;
+                const tablesRef = db.collection('artifacts').doc(APP_ID).collection('public').doc('data').collection('tables');
+
+                const unsubscribe = tablesRef.onSnapshot(async (snapshot) => {
+                    if (snapshot.empty) {
+                        // Khởi tạo dữ liệu lần đầu nếu chưa có
+                        try {
+                            const batch = db.batch();
+                            for (let i = 10; i <= 50; i++) {
+                                const id = `A${i}`;
+                                batch.set(tablesRef.doc(id), {
+                                    id: id, status: 'free', orders: [], startTime: null
+                                });
+                            }
+                            await batch.commit();
+                        } catch (err) {
+                            console.error("Init Error", err);
+                            setErrorMsg("Lỗi khởi tạo dữ liệu. Có thể do chưa bật Database trong Console.");
+                        }
+                    } else {
+                        const tablesObj = {};
+                        snapshot.forEach(doc => { tablesObj[doc.id] = doc.data(); });
+                        setTables(tablesObj);
+                    }
+                    setLoading(false);
+                }, (error) => {
+                    console.error("Sync Error", error);
+                    setErrorMsg("Lỗi kết nối CSDL: " + error.message);
+                    setLoading(false);
+                });
+
+                return () => unsubscribe();
+            }, [user]);
+
+            // 3. Đồng bộ Lịch sử
+            useEffect(() => {
+                if (!user) return;
+                const historyRef = db.collection('artifacts').doc(APP_ID).collection('public').doc('data').collection('history')
+                                     .orderBy('time', 'desc').limit(50);
+
+                const unsubscribe = historyRef.onSnapshot((snapshot) => {
+                    const historyList = snapshot.docs.map(doc => ({ 
+                        id: doc.id, 
+                        ...doc.data(), 
+                        time: doc.data().time ? doc.data().time.toDate() : new Date() 
+                    }));
+                    setHistory(historyList);
+                });
+                return () => unsubscribe();
+            }, [user]);
+
+            // Helper Functions
+            const addToast = (msg, type='success') => setToasts(prev => [...prev, {id: Date.now(), msg, type}]);
+            const removeToast = (id) => setToasts(prev => prev.filter(t => t.id !== id));
+            const formatMoney = (n) => new Intl.NumberFormat('vi-VN', {style: 'currency', currency: 'VND'}).format(n);
+            const formatDate = (d) => d ? new Date(d).toLocaleString('vi-VN', {hour:'2-digit', minute:'2-digit', day:'2-digit', month:'2-digit'}) : '';
+            const calculateTotal = (orders) => orders.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+
+            // --- ACTIONS ---
+            const updateTable = async (tableId, data) => {
+                try {
+                    await db.collection('artifacts').doc(APP_ID).collection('public').doc('data').collection('tables').doc(tableId).update(data);
+                } catch (e) { console.error(e); addToast("Lỗi mạng!", "error"); }
+            };
+
+            const addItemToTable = (item, level = null) => {
+                if (!selectedTableId) return;
+                const table = tables[selectedTableId];
+                const newOrders = [...table.orders];
+                const existingIdx = newOrders.findIndex(o => o.id === item.id && o.level === level);
+                
+                if (existingIdx > -1) newOrders[existingIdx].quantity += 1;
+                else newOrders.push({ ...item, quantity: 1, level, addedAt: new Date().toISOString() });
+
+                updateTable(selectedTableId, {
+                    orders: newOrders,
+                    status: table.status === 'free' ? 'occupied' : table.status,
+                    startTime: table.startTime || new Date().toISOString()
+                });
+                addToast(`Đã thêm: ${item.name}`);
+                setPendingItem(null);
+            };
+
+            const handlePrintBill = () => {
+                updateTable(selectedTableId, { status: 'waiting-payment' });
+                setTimeout(() => window.print(), 300);
+            };
+
+            const handlePaymentSuccess = async () => {
+                if(confirm(`Xác nhận thu tiền bàn ${selectedTableId}?`)) {
+                    const currentTable = tables[selectedTableId];
+                    const batch = db.batch();
+
+                    // Lưu lịch sử
+                    const historyRef = db.collection('artifacts').doc(APP_ID).collection('public').doc('data').collection('history').doc();
+                    batch.set(historyRef, {
+                        tableId: currentTable.id,
+                        total: calculateTotal(currentTable.orders),
+                        items: currentTable.orders,
+                        time: firebase.firestore.FieldValue.serverTimestamp()
+                    });
+
+                    // Reset bàn
+                    const tableRef = db.collection('artifacts').doc(APP_ID).collection('public').doc('data').collection('tables').doc(selectedTableId);
+                    batch.update(tableRef, { status: 'free', orders: [], startTime: null });
+
+                    await batch.commit();
+                    addToast(`Thanh toán thành công!`);
+                    setSelectedTableId(null);
+                }
+            };
+            
+            const handleRemoveItem = (idx) => {
+                 const t = tables[selectedTableId];
+                 const newOrds = [...t.orders];
+                 if(newOrds[idx].quantity > 1) newOrds[idx].quantity--;
+                 else newOrds.splice(idx, 1);
+                 updateTable(selectedTableId, { orders: newOrds });
+            };
+
+            const clearHistory = async () => {
+                if(confirm("Xóa lịch sử hiển thị?")) {
+                   const batch = db.batch();
+                   history.forEach(h => {
+                       const ref = db.collection('artifacts').doc(APP_ID).collection('public').doc('data').collection('history').doc(h.id);
+                       batch.delete(ref);
+                   });
+                   await batch.commit();
+                   addToast("Đã xóa lịch sử");
+                }
+            };
+
+            if (loading) return (
+                <div className="h-screen flex items-center justify-center bg-orange-50 flex-col gap-4">
+                    <i className="fas fa-circle-notch fa-spin text-4xl text-orange-500"></i>
+                    <p className="font-bold text-gray-600">Đang kết nối đến máy chủ...</p>
+                    {errorMsg && <p className="text-red-500 max-w-md text-center bg-white p-4 rounded shadow">{errorMsg}</p>}
+                </div>
+            );
+
+            if (errorMsg) return (
+                <div className="h-screen flex items-center justify-center bg-red-50 flex-col gap-4">
+                    <i className="fas fa-exclamation-triangle text-4xl text-red-500"></i>
+                    <p className="font-bold text-red-600">Lỗi Hệ Thống</p>
+                    <p className="text-gray-700 max-w-md text-center">{errorMsg}</p>
+                    <button onClick={() => window.location.reload()} className="px-4 py-2 bg-red-600 text-white rounded shadow">Thử lại</button>
+                </div>
+            );
+
+            const currentTable = selectedTableId ? tables[selectedTableId] : null;
+
+            return (
+                <div className="min-h-screen relative pb-10">
+                    {/* Background */}
+                    <div className="fixed inset-0 pointer-events-none opacity-20 overflow-hidden z-0">
+                        <i className="fas fa-pepper-hot text-6xl text-red-500 absolute top-20 left-20 floating-icon"></i>
+                        <i className="fas fa-shrimp text-7xl text-orange-500 absolute bottom-32 right-32 floating-icon" style={{animationDelay: '1s'}}></i>
+                    </div>
+
+                    {/* Header */}
+                    <header className="bg-gradient-to-r from-orange-600 to-red-600 text-white p-4 sticky top-0 z-40 shadow-lg">
+                        <div className="container mx-auto flex justify-between items-center">
+                            <div className="flex items-center gap-3">
+                                <i className="fas fa-fire text-3xl text-yellow-300 animate-pulse"></i>
+                                <div><h1 className="text-xl md:text-2xl font-black uppercase">Mỳ Cay Việt-Hàn</h1><p className="text-xs text-orange-100 flex items-center gap-1"><i className="fas fa-wifi text-[10px]"></i> Online Mode</p></div>
+                            </div>
+                            <div className="flex items-center gap-3">
+                                <button onClick={() => setShowHistory(true)} className="bg-white text-orange-600 px-3 py-2 rounded-lg font-bold hover:bg-orange-50 shadow-md text-sm md:text-base"><i className="fas fa-history mr-2"></i>Lịch Sử</button>
+                                <div className="hidden md:block text-right border-l border-white/30 pl-3"><div className="font-bold">{new Date().toLocaleDateString('vi-VN')}</div></div>
+                            </div>
+                        </div>
+                    </header>
+
+                    {toasts.map(t => <Toast key={t.id} message={t.msg} type={t.type} onClose={() => removeToast(t.id)} />)}
+
+                    {/* Main Grid */}
+                    <main className="container mx-auto p-4 mt-4 relative z-10">
+                        <div className="flex flex-wrap gap-4 mb-6 text-sm font-bold text-gray-600 bg-white p-3 rounded-xl shadow-sm w-fit border border-gray-100">
+                            <div className="flex items-center gap-2"><div className="w-4 h-4 bg-white border-2 border-gray-300 rounded"></div> Trống</div>
+                            <div className="flex items-center gap-2"><div className="w-4 h-4 bg-orange-100 border-2 border-orange-500 rounded"></div> Đang phục vụ</div>
+                            <div className="flex items-center gap-2"><div className="w-4 h-4 bg-yellow-100 border-2 border-yellow-500 rounded"></div> Chờ thanh toán</div>
+                        </div>
+
+                        <div className="grid grid-cols-3 md:grid-cols-5 lg:grid-cols-8 gap-4">
+                            {Object.values(tables).sort((a,b) => parseInt(a.id.substring(1)) - parseInt(b.id.substring(1))).map(table => {
+                                let sttClass = "bg-white border-gray-200 text-gray-600 hover:border-orange-400";
+                                let icon = "fa-utensils"; let txt = "Trống";
+                                if (table.status === 'occupied') { sttClass = "bg-orange-50 border-orange-500 text-orange-700 shadow-md animate-pulse"; icon = "fa-users"; txt = "Đang phục vụ"; }
+                                else if (table.status === 'waiting-payment') { sttClass = "bg-yellow-50 border-yellow-500 text-yellow-800 shadow-md"; icon = "fa-file-invoice-dollar"; txt = "Chờ thanh toán"; }
+
+                                return (
+                                    <div key={table.id} onClick={() => setSelectedTableId(table.id)} className={`aspect-square rounded-2xl border-4 cursor-pointer transition-all transform hover:-translate-y-1 flex flex-col items-center justify-center p-2 group ${sttClass}`}>
+                                        <span className="text-2xl font-black mb-1">{table.id}</span>
+                                        <i className={`fas ${icon} text-lg mb-1 opacity-60`}></i>
+                                        <span className="text-[10px] uppercase font-bold text-center leading-tight">{txt}</span>
+                                        {table.status !== 'free' && <div className="mt-1 bg-white px-2 py-0.5 rounded-full text-xs font-bold shadow-sm border border-gray-100">{formatMoney(calculateTotal(table.orders))}</div>}
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </main>
+
+                    {/* Modal Level */}
+                    {pendingItem && (
+                        <div className="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center z-[60] animate-popup">
+                            <div className="bg-white rounded-2xl p-6 w-80 shadow-2xl">
+                                <h3 className="text-xl font-bold text-center text-orange-600 mb-2">Chọn Cấp Độ</h3>
+                                <p className="text-center text-gray-500 mb-4">{pendingItem.name}</p>
+                                <div className="grid grid-cols-4 gap-2 mb-4">
+                                    {[0,1,2,3,4,5,6,7].map(lv => (
+                                        <button key={lv} onClick={() => addItemToTable(pendingItem, lv)} className={`py-2 rounded-lg font-bold border-2 ${lv>=4 ? 'border-red-500 text-red-500' : 'border-orange-400 text-orange-500'}`}>Lv.{lv}</button>
+                                    ))}
+                                </div>
+                                <button onClick={() => setPendingItem(null)} className="w-full py-3 bg-gray-200 rounded-xl font-bold">Hủy</button>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Modal History */}
+                    {showHistory && (
+                        <div className="fixed inset-0 z-[70] bg-black bg-opacity-70 flex items-center justify-center p-4">
+                            <div className="bg-white w-full max-w-4xl h-[80vh] rounded-2xl shadow-2xl flex flex-col animate-popup overflow-hidden">
+                                <div className="p-4 bg-gray-800 text-white flex justify-between items-center"><h2 className="text-xl font-bold"><i className="fas fa-history mr-2"></i> Lịch Sử</h2><button onClick={() => setShowHistory(false)}><i className="fas fa-times text-xl"></i></button></div>
+                                <div className="flex-1 overflow-y-auto p-4 bg-gray-50 custom-scrollbar space-y-3">
+                                    {history.map(bill => (
+                                        <div key={bill.id} className="bg-white p-4 rounded-xl shadow-sm border flex justify-between items-center">
+                                            <div>
+                                                <div className="font-bold text-lg text-orange-800 mb-1">Bàn {bill.tableId} <span className="text-gray-400 text-xs font-normal">| {formatDate(bill.time)}</span></div>
+                                                <div className="text-xs text-gray-600">{bill.items.map(i => `${i.name} (${i.quantity})`).join(', ')}</div>
+                                            </div>
+                                            <div className="text-red-600 font-black text-lg">{formatMoney(bill.total)}</div>
+                                        </div>
+                                    ))}
+                                    {history.length === 0 && <div className="text-center text-gray-400 mt-10">Chưa có giao dịch</div>}
+                                </div>
+                                <div className="p-4 border-t bg-white"><button onClick={clearHistory} className="text-red-500 font-bold w-full text-center">Xóa lịch sử hiển thị</button></div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Modal Order */}
+                    {selectedTableId && currentTable && (
+                        <div className="fixed inset-0 z-50 bg-black bg-opacity-70 flex items-center justify-center p-2 md:p-4">
+                            <div className="bg-white w-full max-w-6xl h-[90vh] rounded-2xl shadow-2xl flex flex-col md:flex-row overflow-hidden animate-popup relative">
+                                <button onClick={() => setSelectedTableId(null)} className="absolute top-2 right-2 z-50 bg-gray-200 hover:bg-red-500 hover:text-white w-8 h-8 rounded-full flex items-center justify-center"><i className="fas fa-times"></i></button>
+                                
+                                <div className="w-full md:w-3/5 bg-gray-50 flex flex-col border-r h-full overflow-hidden">
+                                    <div className="p-4 bg-orange-600 text-white flex justify-between items-center shadow-md shrink-0"><h2 className="text-lg font-bold">MENU</h2><div className="bg-orange-800 px-3 py-1 rounded-full font-bold text-sm">Bàn {currentTable.id}</div></div>
+                                    <div className="flex-1 overflow-y-auto p-4 custom-scrollbar pb-20 md:pb-4">
+                                        {MENU_DATA.map((cat, idx) => (
+                                            <div key={idx} className="mb-6"><h3 className="font-bold text-orange-700 border-b-2 border-orange-200 mb-3 pb-1 uppercase text-sm"><i className={`fas ${cat.icon} mr-2`}></i>{cat.category}</h3>
+                                                <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
+                                                    {cat.items.map(item => (
+                                                        <div key={item.id} onClick={() => item.hasLevel ? setPendingItem(item) : addItemToTable(item)} className="bg-white p-3 rounded-xl shadow-sm border hover:border-orange-400 cursor-pointer active:scale-95 transition-all h-24 flex flex-col justify-between">
+                                                            <div className="font-bold text-gray-800 text-sm line-clamp-2">{item.name}</div>
+                                                            <div className="flex justify-between items-end"><span className="text-orange-600 font-extrabold text-sm">{formatMoney(item.price)}</span><i className="fas fa-plus-circle text-gray-200 text-xl"></i></div>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                <div className="w-full md:w-2/5 bg-gray-200 p-2 md:p-6 flex flex-col h-full overflow-hidden">
+                                    <div id="printable-bill" className="bg-white p-4 shadow-lg rounded-t-lg flex-1 flex flex-col bill-paper overflow-hidden">
+                                        <div className="text-center border-b border-dashed pb-3 mb-3 shrink-0">
+                                            <h2 className="text-xl font-black uppercase tracking-widest text-gray-800">Mỳ Cay Việt-Hàn</h2>
+                                            <p className="text-xs text-gray-500">ĐC: 123 Đường Mỳ Cay</p>
+                                            <div className="mt-2 flex justify-between text-sm font-bold"><span>Bàn: {currentTable.id}</span><span>{new Date().toLocaleTimeString('vi-VN')}</span></div>
+                                            <div className="mt-2 text-center no-print">{currentTable.status === 'waiting-payment' ? <span className="bg-yellow-100 text-yellow-700 px-2 py-1 rounded text-xs font-bold">CHỜ THANH TOÁN</span> : <span className="bg-orange-100 text-orange-700 px-2 py-1 rounded text-xs font-bold">ĐANG PHỤC VỤ</span>}</div>
+                                        </div>
+                                        <div className="flex-1 overflow-y-auto custom-scrollbar"><table className="w-full text-sm"><tbody className="text-gray-700">{currentTable.orders.map((ord, idx) => (<tr key={idx} className="border-b border-dashed border-gray-100"><td className="py-2"><div className="font-bold text-sm">{ord.name}</div>{ord.level !== null && <div className="text-[10px] text-red-500 font-bold">CẤP ĐỘ {ord.level}</div>}</td><td className="py-2 text-center font-bold">x{ord.quantity}</td><td className="py-2 text-right">{formatMoney(ord.price * ord.quantity)}</td><td className="text-right no-print"><button onClick={() => handleRemoveItem(idx)} className="text-gray-300 hover:text-red-500"><i className="fas fa-minus-circle"></i></button></td></tr>))}</tbody></table></div>
+                                        <div className="border-t-2 border-gray-800 pt-3 mt-3 shrink-0 flex justify-between text-xl font-black text-gray-900"><span>TỔNG:</span><span className="text-red-600">{formatMoney(calculateTotal(currentTable.orders))}</span></div>
+                                    </div>
+                                    <div className="grid grid-cols-2 gap-3 mt-4 shrink-0 no-print">
+                                        <button onClick={() => setSelectedTableId(null)} className="col-span-2 bg-gray-500 text-white py-2 rounded-lg font-bold"><i className="fas fa-arrow-left"></i> Quay lại</button>
+                                        <button onClick={handlePrintBill} className="bg-gray-800 text-white py-3 rounded-xl font-bold shadow-lg"><i className="fas fa-print mr-2"></i>In Tạm Tính</button>
+                                        <button onClick={handlePaymentSuccess} disabled={currentTable.orders.length === 0} className={`py-3 rounded-xl font-bold shadow-lg text-white ${currentTable.orders.length === 0 ? 'bg-gray-400' : 'bg-green-600'}`}><i className="fas fa-check-double mr-2"></i>Thu Tiền</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
